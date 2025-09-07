@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Voice Assistant</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+        }
+
+        .container {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(20px);
+            border-radius: 30px;
+            padding: 40px;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2);
+            text-align: center;
+            max-width: 500px;
+            width: 90%;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+
+        h1 {
+            font-size: 2.5em;
+            margin-bottom: 30px;
+            font-weight: 300;
+            background: linear-gradient(45deg, #fff, #e0e0e0);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .assistant-circle {
+            width: 200px;
+            height: 200px;
+            border-radius: 50%;
+            margin: 0 auto 30px;
+            background: linear-gradient(45deg, #ff6b6b, #4ecdc4);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .assistant-circle:hover {
+            transform: scale(1.05);
+            box-shadow: 0 10px 30px rgba(255, 107, 107, 0.3);
+        }
+
+        .assistant-circle.listening {
+            animation: pulse 1.5s infinite;
+            background: linear-gradient(45deg, #ff9a9e, #fecfef);
+        }
+
+        .assistant-circle.speaking {
+            animation: speak 0.8s infinite alternate;
+            background: linear-gradient(45deg, #a8edea, #fed6e3);
+        }
+
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.1); }
+            100% { transform: scale(1); }
+        }
+
+        @keyframes speak {
+            0% { transform: scale(1); }
+            100% { transform: scale(1.05); }
+        }
+
+        .mic-icon {
+            font-size: 4em;
+            color: white;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+        }
+
+        .status {
+            font-size: 1.2em;
+            margin-bottom: 20px;
+            min-height: 30px;
+            opacity: 0.9;
+        }
+
+        .response-area {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 20px;
+            padding: 20px;
+            margin-top: 20px;
+            min-height: 100px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            text-align: left;
+        }
+
+        .response-text {
+            font-size: 1em;
+            line-height: 1.6;
+            opacity: 0.9;
+        }
+
+        .controls {
+            display: flex;
+            gap: 15px;
+            justify-content: center;
+            margin-top: 20px;
+        }
+
+        button {
+            background: rgba(255, 255, 255, 0.2);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            color: white;
+            padding: 12px 24px;
+            border-radius: 25px;
+            cursor: pointer;
+            font-size: 0.9em;
+            transition: all 0.3s ease;
+            backdrop-filter: blur(10px);
+        }
+
+        button:hover {
+            background: rgba(255, 255, 255, 0.3);
+            transform: translateY(-2px);
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .error {
+            color: #ff6b6b;
+            background: rgba(255, 107, 107, 0.1);
+            padding: 10px;
+            border-radius: 10px;
+            margin-top: 10px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>AI Assistant</h1>
+        
+        <div class="assistant-circle" id="assistantCircle">
+            <div class="mic-icon">🎤</div>
+        </div>
+        
+        <div class="status" id="status">Click the circle to start listening</div>
+        
+        <div class="response-area">
+            <div class="response-text" id="responseText">Hello! I'm your AI assistant. Click the microphone and ask me anything!</div>
+        </div>
+        
+        <div class="controls">
+            <button id="listenBtn">Start Listening</button>
+            <button id="stopBtn" disabled>Stop</button>
+            <button id="clearBtn">Clear</button>
+        </div>
+    </div>
+
+    <script>
+        class VoiceAssistant {
+            constructor() {
+                this.recognition = null;
+                this.synthesis = window.speechSynthesis;
+                this.isListening = false;
+                this.isSpeaking = false;
+                
+                this.initElements();
+                this.initSpeechRecognition();
+                this.bindEvents();
+            }
+
+            initElements() {
+                this.circle = document.getElementById('assistantCircle');
+                this.status = document.getElementById('status');
+                this.responseText = document.getElementById('responseText');
+                this.listenBtn = document.getElementById('listenBtn');
+                this.stopBtn = document.getElementById('stopBtn');
+                this.clearBtn = document.getElementById('clearBtn');
+            }
+
+            initSpeechRecognition() {
+                if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
+                    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+                    this.recognition = new SpeechRecognition();
+                    
+                    this.recognition.continuous = false;
+                    this.recognition.interimResults = true;
+                    this.recognition.lang = 'en-US';
+
+                    this.recognition.onstart = () => {
+                        this.isListening = true;
+                        this.updateUI();
+                        this.setStatus('Listening...');
+                    };
+
+                    this.recognition.onresult = (event) => {
+                        const transcript = Array.from(event.results)
+                            .map(result => result[0])
+                            .map(result => result.transcript)
+                            .join('');
+
+                        if (event.results[event.results.length - 1].isFinal) {
+                            this.processCommand(transcript);
+                        } else {
+                            this.setStatus(`Listening: "${transcript}"`);
+                        }
+                    };
+
+                    this.recognition.onerror = (event) => {
+                        let errorMessage = 'Speech recognition error: ';
+                        switch(event.error) {
+                            case 'network':
+                                errorMessage += 'Network connection required. Please check your internet connection and try again.';
+                                break;
+                            case 'not-allowed':
+                                errorMessage += 'Microphone access denied. Please allow microphone permissions.';
+                                break;
+                            case 'no-speech':
+                                errorMessage += 'No speech detected. Please try again.';
+                                break;
+                            case 'audio-capture':
+                                errorMessage += 'Microphone not found. Please check your microphone.';
+                                break;
+                            default:
+                                errorMessage += event.error;
+                        }
+                        this.handleError(errorMessage);
+                        this.stopListening();
+                    };
+
+                    this.recognition.onend = () => {
+                        this.isListening = false;
+                        this.updateUI();
+                    };
+                } else {
+                    this.handleError('Speech recognition not supported in this browser');
+                }
+            }
+
+            bindEvents() {
+                this.circle.addEventListener('click', () => this.toggleListening());
+                this.listenBtn.addEventListener('click', () => this.startListening());
+                this.stopBtn.addEventListener('click', () => this.stopListening());
+                this.clearBtn.addEventListener('click', () => this.clearResponse());
+            }
+
+            toggleListening() {
+                if (this.isListening) {
+                    this.stopListening();
+                } else {
+                    this.startListening();
+                }
+            }
+
+            startListening() {
+                if (!this.recognition) {
+                    this.handleError('Speech recognition not available');
+                    return;
+                }
+
+                if (this.isSpeaking) {
+                    this.synthesis.cancel();
+                    this.isSpeaking = false;
+                }
+
+                try {
+                    this.recognition.start();
+                } catch (error) {
+                    this.handleError('Could not start listening');
+                }
+            }
+
+            stopListening() {
+                if (this.recognition && this.isListening) {
+                    this.recognition.stop();
+                }
+                this.isListening = false;
+                this.updateUI();
+                this.setStatus('Click to start listening');
+            }
+
+            async processCommand(command) {
+                this.setStatus('Processing...');
+                this.responseText.textContent = `You said: "${command}"`;
+
+                try {
+                    const response = await this.generateResponse(command);
+                    this.displayResponse(response);
+                    this.speak(response);
+                } catch (error) {
+                    this.handleError('Failed to process command');
+                }
+            }
+
+            async generateResponse(command) {
+                const lowerCommand = command.toLowerCase();
+
+                // Handle specific local commands first (for speed)
+                if (lowerCommand.includes('time')) {
+                    const now = new Date();
+                    return `The current time is ${now.toLocaleTimeString()}`;
+                }
+
+                if (lowerCommand.includes('date') || lowerCommand.includes('today')) {
+                    const now = new Date();
+                    return `Today is ${now.toLocaleDateString('en-US', { 
+                        weekday: 'long', 
+                        year: 'numeric', 
+                        month: 'long', 
+                        day: 'numeric' 
+                    })}`;
+                }
+
+                // For everything else, use AI
+                try {
+                    return await this.getAIResponse(command);
+                } catch (error) {
+                    console.error('AI API Error:', error);
+                    return this.getFallbackResponse(command);
+                }
+            }
+
+            async getAIResponse(command) {
+                const API_KEY = 'AIzaSyCj4RIF9IoGHN42gXWpLj3-cfceukHH-gE';
+                const API_URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-pro:generateContent?key=${API_KEY}`;
+
+                const requestBody = {
+                    contents: [{
+                        parts: [{
+                            text: `You are a helpful voice assistant like Siri. Respond conversationally and concisely to: "${command}". Keep responses under 100 words and friendly.`
+                        }]
+                    }],
+                    generationConfig: {
+                        temperature: 0.7,
+                        topK: 40,
+                        topP: 0.95,
+                        maxOutputTokens: 150
+                    }
+                };
+
+                const response = await fetch(API_URL, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify(requestBody)
+                });
+
+                if (!response.ok) {
+                    throw new Error(`API request failed: ${response.status}`);
+                }
+
+                const data = await response.json();
+                
+                if (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts[0]) {
+                    return data.candidates[0].content.parts[0].text.trim();
+                } else {
+                    throw new Error('Unexpected API response format');
+                }
+            }
+
+            getFallbackResponse(command) {
+                const lowerCommand = command.toLowerCase();
+
+                // Math operations
+                if (lowerCommand.includes('calculate') || lowerCommand.includes('plus') || lowerCommand.includes('minus') || lowerCommand.includes('times') || lowerCommand.includes('divided')) {
+                    try {
+                        const mathMatch = command.match(/(\d+)\s*(plus|minus|times|divided by)\s*(\d+)/i);
+                        if (mathMatch) {
+                            const num1 = parseInt(mathMatch[1]);
+                            const operation = mathMatch[2].toLowerCase();
+                            const num2 = parseInt(mathMatch[3]);
+                            
+                            let result;
+                            switch (operation) {
+                                case 'plus': result = num1 + num2; break;
+                                case 'minus': result = num1 - num2; break;
+                                case 'times': result = num1 * num2; break;
+                                case 'divided by': result = num1 / num2; break;
+                            }
+                            return `${num1} ${operation} ${num2} equals ${result}`;
+                        }
+                    } catch (error) {
+                        return "I couldn't parse that math problem. Try saying something like 'calculate 5 plus 3'";
+                    }
+                }
+
+                // Greetings
+                if (lowerCommand.includes('hello') || lowerCommand.includes('hi ') || lowerCommand.includes('hey')) {
+                    return "Hello! How can I help you today?";
+                }
+
+                // Name question
+                if (lowerCommand.includes('your name') || lowerCommand.includes('who are you')) {
+                    return "I'm your AI assistant powered by Google's Gemini AI! I can help with questions, tasks, and conversations.";
+                }
+
+                // Jokes
+                if (lowerCommand.includes('joke') || lowerCommand.includes('funny')) {
+                    const jokes = [
+                        "Why don't scientists trust atoms? Because they make up everything!",
+                        "Why did the scarecrow win an award? Because he was outstanding in his field!",
+                        "Why don't eggs tell jokes? They'd crack each other up!",
+                        "What do you call a fake noodle? An impasta!"
+                    ];
+                    return jokes[Math.floor(Math.random() * jokes.length)];
+                }
+
+                // Default response when AI fails
+                return `I heard "${command}" but I'm having trouble connecting to my AI brain right now. I can still help with time, date, and basic math though!`;
+            }
+
+            displayResponse(response) {
+                this.responseText.textContent = response;
+                this.setStatus('Response ready');
+            }
+
+            speak(text) {
+                if ('speechSynthesis' in window) {
+                    this.synthesis.cancel(); // Cancel any ongoing speech
+                    
+                    const utterance = new SpeechSynthesisUtterance(text);
+                    utterance.rate = 0.9;
+                    utterance.pitch = 1.0;
+                    utterance.volume = 0.8;
+
+                    utterance.onstart = () => {
+                        this.isSpeaking = true;
+                        this.updateUI();
+                        this.setStatus('Speaking...');
+                    };
+
+                    utterance.onend = () => {
+                        this.isSpeaking = false;
+                        this.updateUI();
+                        this.setStatus('Click to start listening');
+                    };
+
+                    utterance.onerror = () => {
+                        this.isSpeaking = false;
+                        this.updateUI();
+                        this.setStatus('Speech error occurred');
+                    };
+
+                    this.synthesis.speak(utterance);
+                }
+            }
+
+            updateUI() {
+                this.circle.className = 'assistant-circle';
+                
+                if (this.isListening) {
+                    this.circle.classList.add('listening');
+                    this.circle.innerHTML = '<div class="mic-icon">🔴</div>';
+                    this.listenBtn.disabled = true;
+                    this.stopBtn.disabled = false;
+                } else if (this.isSpeaking) {
+                    this.circle.classList.add('speaking');
+                    this.circle.innerHTML = '<div class="mic-icon">🔊</div>';
+                    this.listenBtn.disabled = false;
+                    this.stopBtn.disabled = true;
+                } else {
+                    this.circle.innerHTML = '<div class="mic-icon">🎤</div>';
+                    this.listenBtn.disabled = false;
+                    this.stopBtn.disabled = true;
+                }
+            }
+
+            setStatus(message) {
+                this.status.textContent = message;
+            }
+
+            clearResponse() {
+                this.responseText.textContent = 'Response cleared. Ask me something!';
+                this.setStatus('Click to start listening');
+                if (this.isSpeaking) {
+                    this.synthesis.cancel();
+                    this.isSpeaking = false;
+                    this.updateUI();
+                }
+            }
+
+            handleError(message) {
+                this.setStatus('Error occurred');
+                this.responseText.innerHTML = `<div class="error">${message}</div>`;
+            }
+        }
+
+        // Initialize the assistant when the page loads
+        document.addEventListener('DOMContentLoaded', () => {
+            new VoiceAssistant();
+        });
+    </script>
+</body>
+</html>
